@@ -1,8 +1,8 @@
 const Joi = require('joi')
 const Event = require('../models/Event')
 const { fail, missing } = require('../_helpers/http')
-const { label, notes, date, input, lookupId } = require('../_helpers/validation')
-const { cityCollation, equal } = require('../_helpers/queries')
+const { label, letter, notes, date, input, lookupId } = require('../_helpers/validation')
+const { cityCollation, equal, titleMatches } = require('../_helpers/queries')
 const eventTypes = ['soirée jeux', 'rencontre', 'tournoi']
 
 function eventView(event, user) {
@@ -11,12 +11,18 @@ function eventView(event, user) {
 }
 
 async function list(req, res) {
-  const { type, city, from } = input(Joi.object({
+  const { type, city, from, q, letter: initial } = input(Joi.object({
     type: Joi.string().valid(...eventTypes), city: label, from: date,
+    // Coin Table : recherche sur le titre et initiale, appliqués avant la limite de 60.
+    q: Joi.string().trim().max(100).allow(''), letter,
   }), req.query)
   const filter = { starts: { $gte: from || new Date() } }
   if (type) filter.type = type
   if (city) filter.city = city
+  if (q || initial) {
+    const names = await Event.find(filter).collation(cityCollation).select('name').lean()
+    filter._id = { $in: names.filter(event => titleMatches(event.name, { q, letter: initial })).map(event => event._id) }
+  }
   const events = await Event.find(filter).collation(cityCollation).sort('starts').limit(60).lean()
   res.json(events.map(event => eventView(event, req.user)))
 }

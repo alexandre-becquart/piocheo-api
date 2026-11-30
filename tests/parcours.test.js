@@ -134,6 +134,16 @@ test('Parcours Piochéo avec MongoDB', async t => {
     assert.ok(mine.every(table => table.membership || String(table.host) === sam.id))
     assert.ok((await host.get('/tables').query({view:'mine'}).expect(200)).body.some(table => table._id === openId))
     await anonymous.get('/tables').query({view:'mine'}).expect(401)
+    // Coin Table : recherche et initiale côté API, sans casse ni accents, avec les mêmes règles de visibilité.
+    const circleIds = async (agent, query) => (await agent.get('/tables').query({view:'circle',city,...query}).expect(200)).body.map(table => table._id)
+    assert.ok((await circleIds(guest, {letter:'c'})).includes(privateId))
+    assert.ok((await circleIds(guest, {q:'CARTOGRAPHES'})).includes(privateId))
+    assert.deepEqual(await circleIds(guest, {letter:'Z'}), [])
+    assert.deepEqual(await circleIds(guest, {q:'introuvable'}), [])
+    assert.deepEqual(await circleIds(other, {letter:'C'}), [])
+    assert.ok((await anonymous.get('/tables').query({view:'open',city,letter:'C',q:'tests'}).expect(200)).body.some(table => table._id === openId))
+    await anonymous.get('/tables').query({letter:'CC'}).expect(400)
+    assert.ok((await anonymous.get('/tables/cities').expect(200)).body.includes(city))
   })
 
   await t.test('résultats liés, confirmation idempotente, contestation et historique', async () => {
@@ -213,6 +223,11 @@ test('Parcours Piochéo avec MongoDB', async t => {
     await guest.post('/tables/' + linked + '/request').expect(204)
     await host.post('/tables/' + linked + '/reply').send({user:sam.id,accept:true}).expect(204)
     assert.equal((await guest.get('/tables/' + linked).expect(200)).body.membership, 'accepted')
+    const eventIds = async query => (await anonymous.get('/events').query({city,...query}).expect(200)).body.map(item => item._id)
+    assert.ok((await eventIds({q:'soiree'})).includes(eventId))
+    assert.ok((await eventIds({letter:'s',type:'tournoi'})).includes(eventId))
+    assert.deepEqual(await eventIds({letter:'T'}), [])
+    await anonymous.get('/events').query({letter:'AB'}).expect(400)
   })
 
   await t.test('notifications nominatives sans fuite des tables privées', async () => {
@@ -239,4 +254,14 @@ test('Parcours Piochéo avec MongoDB', async t => {
     await guest.post('/notifications/read').send({}).expect(204)
     assert.equal((await guest.get('/notifications').expect(200)).body.unread, 0)
   })
+})
+
+test('Initiale A–Z : accents, apostrophes et chiffres', () => {
+  const { initial, titleMatches } = require('../_helpers/queries')
+  assert.equal(initial('Éclipse'), 'E')
+  assert.equal(initial('« L’Âge de pierre »'), 'L')
+  assert.equal(initial('7 Wonders'), '#')
+  assert.equal(initial('…'), '#')
+  assert.ok(titleMatches('Soirée jeux à Tournai', { q: 'SOIREE', letter: 'S' }))
+  assert.ok(!titleMatches('Azul', { letter: 'B' }))
 })

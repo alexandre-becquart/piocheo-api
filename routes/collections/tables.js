@@ -5,6 +5,7 @@ const requireAuth = require('../../_middleware/requireAuth')
 
 const router = express.Router()
 router.get('/', wrap(controller.list))
+router.get('/cities', wrap(controller.cities))
 router.post('/', requireAuth, wrap(controller.create))
 router.get('/:id', wrap(controller.detail))
 router.post('/:id/request', requireAuth, wrap(controller.requestSeat))

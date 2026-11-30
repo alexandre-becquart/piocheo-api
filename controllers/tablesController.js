@@ -4,8 +4,8 @@ const Game = require('../models/Game')
 const Event = require('../models/Event')
 const User = require('../models/User')
 const { fail, missing } = require('../_helpers/http')
-const { id, label, date, input, lookupId } = require('../_helpers/validation')
-const { cityCollation, equal } = require('../_helpers/queries')
+const { id, label, letter, date, input, lookupId } = require('../_helpers/validation')
+const { cityCollation, equal, titleMatches } = require('../_helpers/queries')
 const mongoose = require('mongoose')
 const tableScope = require('../_helpers/tableScope')
 const { notify } = require('../services/notifications')
@@ -37,6 +37,8 @@ async function getTable(req) {
 async function list(req, res) {
   const filters = input(Joi.object({
     game: id, event: id, view: Joi.string().valid('open', 'circle', 'mine'), city: label,
+    // Coin Table : recherche sur le titre du jeu et initiale (A à Z, # pour un chiffre), avant la limite de 60.
+    q: Joi.string().trim().max(100).allow(''), letter,
   }), req.query)
   // « mine » : l'agenda personnel de Mon espace (tables organisées, places demandées, invitations, participations).
   if (filters.view === 'mine' && !req.user) throw fail(401, 'Connecte-toi pour voir tes parties.')
@@ -48,8 +50,27 @@ async function list(req, res) {
   if (filters.event) query.event = filters.event
   if (filters.city) query.city = filters.city
   if (filters.view === 'open' || filters.view === 'circle') query.visibility = filters.view === 'circle' ? 'private' : 'open'
+  if (filters.q || filters.letter) {
+    const games = await Game.find(filters.game ? { _id: filters.game } : {}).select('name').lean()
+    query.game = { $in: games.filter(game => titleMatches(game.name, filters)).map(game => game._id) }
+  }
   const tables = await Table.find(query).collation(cityCollation).populate('game').sort('starts').limit(60).lean()
   res.json(tables.map(table => tableView(table, req.user)))
+}
+
+// Villes proposées par le sélecteur du Coin Table : celles des tables visibles et des événements à venir.
+async function cities(req, res) {
+  const upcoming = { starts: { $gte: new Date() } }
+  const [fromTables, fromEvents] = await Promise.all([
+    Table.distinct('city', { ...tableScope(req.user), ...upcoming }),
+    Event.distinct('city', upcoming),
+  ])
+  const seen = new Map()
+  for (const city of [...fromTables, ...fromEvents]) {
+    const key = city.trim().toLocaleLowerCase('fr-BE')
+    if (key && !seen.has(key)) seen.set(key, city.trim())
+  }
+  res.json([...seen.values()].sort((a, b) => a.localeCompare(b, 'fr-BE')))
 }
 
 async function create(req, res) {
@@ -129,4 +150,4 @@ async function reply(req, res) {
   res.sendStatus(204)
 }
 
-module.exports = { list, create, detail, requestSeat, invite, reply }
+module.exports = { list, cities, create, detail, requestSeat, invite, reply }

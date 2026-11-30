@@ -86,6 +86,18 @@ test('Parcours Piochéo avec MongoDB', async t => {
     await other.put('/games/' + game._id + '/review').send({ text: 'Pas mal du tout', rating: 4 }).expect(204)
     // L'avis sans note ne compte pas : (5 + 4) / 2.
     assert.deepEqual((await anonymous.get('/games/' + game._id).expect(200)).body.rating, { average: 4.5, count: 2 })
+    // Chacun repère, modifie et supprime seulement son propre avis.
+    assert.ok((await anonymous.get('/games/' + game._id).expect(200)).body.reviews.every(item => item.mine === false && item.author === undefined))
+    const mineFor = async agent => (await agent.get('/games/' + game._id).expect(200)).body.reviews.filter(item => item.mine)
+    assert.deepEqual((await mineFor(other)).map(item => item.text), ['Pas mal du tout'])
+    await other.put('/games/' + game._id + '/review').send({ text: 'Finalement très bien', rating: 5 }).expect(204)
+    assert.deepEqual((await mineFor(other)).map(item => [item.text, item.rating]), [['Finalement très bien', 5]])
+    await other.delete('/games/' + game._id + '/review').expect(204)
+    assert.deepEqual(await mineFor(other), [])
+    await anonymous.delete('/games/' + game._id + '/review').expect(401)
+    const after = (await host.get('/games/' + game._id).expect(200)).body
+    assert.deepEqual(after.rating, { average: 5, count: 1 })
+    assert.equal(after.reviews.length, 2)
   })
 
   await t.test('demandes en concurrence sur la dernière place', async () => {

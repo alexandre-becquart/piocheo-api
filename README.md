@@ -63,3 +63,12 @@ Le guide `docs/DEPLOIEMENT.md` décrit la mise en ligne sur le VPS OVH avec Cool
 
 
 Le Dockerfile lance l’API sur le port 3100. Il fixe `NODE_ENV=production` ; les adresses de production sont dans le code, comme sur Wayd. Fournir un `PIOCHEO_MONGODB_URI` dédié, un `PIOCHEO_JWT_SECRET` indépendant, et pour la connexion `RESEND_API_KEY` et `PIOCHEO_GOOGLE_CLIENT_ID`/`PIOCHEO_GOOGLE_CLIENT_SECRET` (voir `docs/DEPLOIEMENT.md`). Les données de démonstration sont destinées au développement.
+
+## Graphify (économie de tokens pour Claude Code)
+
+[Graphify](https://github.com/Graphify-Labs/graphify) transforme le code en graphe interrogeable (`graphify query "…"`, `graphify explain "…"`, `graphify path "A" "B"`). Claude Code le consulte avant d'ouvrir les fichiers un par un, ce qui réduit les tokens lus.
+
+- `CLAUDE.md` et `.claude/skills/graphify/` : consignes et skill `/graphify` installés par `graphify claude install --project`.
+- `.claude/settings.json` : rappels avant les lectures et recherches (sans effet si graphify n'est pas installé) et mise à jour du graphe au démarrage de chaque session.
+- `graphify-out/` n'est pas versionné : le graphe est reconstruit à chaque session, localement, sans appel à un modèle (quelques secondes). Dans les sessions Claude Code sur le web, graphify s'installe tout seul.
+- Sur un ordinateur : `brew install uv` puis `uv tool install graphifyy` (deux « y »). Sans cette installation, rien ne change.

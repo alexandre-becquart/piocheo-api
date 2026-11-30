@@ -3,3 +3,6 @@ dist/
 .env
 .env.local
 *.log
+
+# Graphify (graphe du code, reconstruit à chaque session)
+graphify-out/

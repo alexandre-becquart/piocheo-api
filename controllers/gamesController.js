@@ -2,18 +2,12 @@ const Joi = require('joi')
 const Game = require('../models/Game')
 const Review = require('../models/Review')
 const { missing, fail } = require('../_helpers/http')
-const { notes, label, input, lookupId } = require('../_helpers/validation')
+const { notes, label, letter: letterSchema, input, lookupId } = require('../_helpers/validation')
 const { personalRanks } = require('../services/personalRanks')
-const { escapeRegex } = require('../_helpers/queries')
+const { escapeRegex, initial } = require('../_helpers/queries')
 
 // 12 jeux par page : quatre rangées de trois, et la plupart des lettres tiennent sur une page.
 const PAGE_SIZE = 12
-
-// « Éclipse » se range sous E, « 6 qui prend ! » sous #.
-function initial(name) {
-  const first = name.trim().normalize('NFD').replace(/\p{Mark}/gu, '').charAt(0).toUpperCase()
-  return /[A-Z]/.test(first) ? first : '#'
-}
 
 async function list(req, res) {
   const { q, players, minutes, type, page, letter, ranked, city } = input(Joi.object({
@@ -21,7 +15,7 @@ async function list(req, res) {
     minutes: Joi.number().integer().min(5).max(600), type: Joi.string().valid('Stratégie', 'Ambiance', 'Coopératif', 'Famille'),
     page: Joi.number().integer().min(1).max(1000).default(1),
     // Première lettre du nom (A à Z, ou # pour les chiffres et symboles), lettres accentuées comprises.
-    letter: Joi.string().uppercase().pattern(/^([A-Z]|#)$/),
+    letter: letterSchema,
     // « Mes jeux classés » : seulement les jeux où le compte connecté a un rang dans cette ville.
     ranked: Joi.boolean().truthy('1').falsy('0').default(false), city: label.when('ranked', { is: true, then: Joi.required() }),
   }), req.query)

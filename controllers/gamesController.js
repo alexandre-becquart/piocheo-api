@@ -50,12 +50,15 @@ async function detail(req, res) {
   const game = await Game.findById(lookupId(req.params.id)).lean()
   if (!game) throw missing()
   const [reviews, [stats]] = await Promise.all([
-    Review.find({ game: game._id }).select('name text rating createdAt').sort('-createdAt').limit(50).lean(),
+    Review.find({ game: game._id }).select('author name text rating createdAt').sort('-createdAt').limit(50).lean(),
     // Note de la communauté : moyenne de tous les avis notés (les avis sans note ne comptent pas).
     Review.aggregate([{ $match: { game: game._id, rating: { $gte: 1 } } }, { $group: { _id: null, average: { $avg: '$rating' }, count: { $sum: 1 } } }]),
   ])
   const rating = stats ? { average: Math.round(stats.average * 10) / 10, count: stats.count } : { average: null, count: 0 }
-  res.json({ ...game, reviews, rating })
+  // « mine » permet au compte connecté de modifier ou supprimer son propre avis ; l'identifiant des auteurs n'est pas exposé.
+  const me = req.user ? String(req.user._id) : null
+  const items = reviews.map(({ author, ...item }) => ({ ...item, mine: me !== null && String(author) === me }))
+  res.json({ ...game, reviews: items, rating })
 }
 
 async function review(req, res) {
@@ -66,4 +69,11 @@ async function review(req, res) {
   res.sendStatus(204)
 }
 
-module.exports = { list, detail, review }
+async function removeReview(req, res) {
+  const game = await Game.findById(lookupId(req.params.id))
+  if (!game) throw missing()
+  await Review.deleteOne({ game: game._id, author: req.user._id })
+  res.sendStatus(204)
+}
+
+module.exports = { list, detail, review, removeReview }
